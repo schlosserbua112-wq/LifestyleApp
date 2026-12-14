@@ -23,7 +23,7 @@ const ls = {
 const TODO = 0, SHOP = 1, MONEY = 2, PROJ = 3, MORE = 4;
 const SECT = [
   { id: 'todos', title: 'Aufgaben', views: [0], free: [-1, 0, 1], cap: 6 },
-  { id: 'shop', title: 'Einkauf', views: [-1, 0], free: [0, 1], cap: 6 },
+  { id: 'shop', title: 'Einkauf', views: [-1, 0], free: [0], cap: 6, onePage: true },
   { id: 'money', title: 'Finanzen', views: [-1, 0, 1], drag: false },
   { id: 'proj', title: 'Projekte', views: [-1, 0], free: [-1, 0, 1], cap: 6 },
   { id: 'more', title: 'Mehr', views: [0], drag: false },
@@ -141,8 +141,9 @@ const unitOf = (root) => { const sel = root.querySelector('#qU'); return sel ? s
 function setUnit(root, u) { const sel = root.querySelector('#qU'); if (sel) sel.value = u; }
 // Mitwachsende Karten: kurze Liste = große Karten, ab 7 Dingen einzeilig, ab 11 schmale Kiesel. Kein Haken-Kreis mehr:
 // Tippen auf das Ding hakt es ab, Halten und Loslassen öffnet es, Halten und Ziehen verschiebt es.
-const SHOP_SZ = { card: 6, mid: 10, pill: 24 }; // so viele passen je Seite
-const shopSize = () => { const n = onList().length; return n <= 6 ? 'card' : n <= 10 ? 'mid' : 'pill'; };
+// Ab 23 Dingen werden die Kiesel noch kleiner (Mini), damit auch ein großer Einkauf auf einer Seite bleibt.
+const SHOP_SZ = { card: 6, mid: 10, pill: 22, mini: 99 }; // so viele passen je Seite
+const shopSize = () => { const n = onList().length; return n <= 6 ? 'card' : n <= 10 ? 'mid' : n <= 22 ? 'pill' : 'mini'; };
 const CHK = '<span class="em ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
 function shopCard(x, sz, done) {
   const em = done ? CHK : `<span class="em">${esc(x.emoji || emoOf(x.title))}</span>`;
@@ -155,11 +156,12 @@ function shopItems() {
   // Der Platz gilt für eine Kartengröße; wechselt die Größe, rücken alle Karten neu zusammen.
   const sz = shopSize(), reset = shopSz !== null && shopSz !== sz; shopSz = sz;
   SECT[SHOP].cap = SHOP_SZ[sz];
+  SECT[SHOP].gap = { card: 12, mid: 10, pill: 8, mini: 6 }[sz];
   const items = onList().slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
     .map((x) => {
       const pos = x.pos && (x.pos.sz || 'card') === sz ? x.pos : null;
       const done = pendingDone.has(x.id);
-      return { key: x.id, v: pos ? pos.v : 0, free: true, pos, views: [0, 1], html: shopCard(x, sz, done), cls: `shop sz-${sz}${done ? ' done' : ''}` };
+      return { key: x.id, v: 0, free: true, pos: pos && pos.v === 0 ? pos : null, views: [0], html: shopCard(x, sz, done), cls: `shop sz-${sz}${done ? ' done' : ''}` };
     });
   for (const f of frequent()) items.push({ key: 'oft:' + norm(f.title), v: -1, html: `<div class="row"><span class="em">${esc(f.emoji || emoOf(f.title))}</span><div><div class="t">${esc(f.title)}</div><div class="s">${f.n}× gekauft</div><span class="add">+ Auf die Liste</span></div></div>` });
   return { items, reset, empty: { '-1': 'Hier landet, was du oft kaufst.', 0: 'Die Liste ist leer. Tipp auf eine freie Stelle.' } };

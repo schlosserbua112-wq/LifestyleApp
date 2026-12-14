@@ -93,15 +93,22 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .wc.shop.done { background: rgba(236,245,236,.95); }
 .wc.shop.sz-card { width: calc(var(--cw) - 8px); }
 .wc.shop.sz-card .row { align-items: flex-start; }
-.wc.shop.sz-mid, .wc.shop.sz-pill { width: auto; }
+.wc.shop.sz-mid, .wc.shop.sz-pill, .wc.shop.sz-mini { width: auto; }
 .wc.shop.sz-mid { max-width: min(210px, calc(100vw - 72px)); padding: 10px 13px; border-radius: 16px; }
 .wc.shop.sz-pill { max-width: min(186px, calc(50vw - 30px)); padding: 8px 13px 8px 10px; border-radius: 99px; }
-.wc.shop.sz-mid .t, .wc.shop.sz-pill .t { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc.shop.sz-mid .t, .wc.shop.sz-pill .t, .wc.shop.sz-mini .t { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wc.shop.sz-mid .t { font-size: 14px; }
 .wc.shop.sz-pill .row { gap: 6px; }
 .wc.shop.sz-pill .t { font-size: 13.5px; line-height: 1.15; }
 .wc.shop.sz-pill .em { font-size: 16px; width: 18px; }
 .wc.shop.sz-pill .em.ok { height: 18px; }
+.wc.shop.sz-mini { max-width: min(150px, calc(50vw - 34px)); padding: 6px 10px 6px 8px; border-radius: 99px; box-shadow: 0 5px 14px rgba(40,50,40,.15); }
+.wc.shop.sz-mini .row { gap: 5px; }
+.wc.shop.sz-mini .t { font-size: 12.5px; line-height: 1.1; }
+.wc.shop.sz-mini .em { font-size: 14px; width: 16px; }
+.wc.shop.sz-mini .em.ok { height: 16px; }
+.wc.shop.sz-mini .em.ok svg { width: 10px; height: 10px; }
+.wc.shop.sz-mini .q { font-size: 11px; }
 .wc.shop .q { flex: none; font-size: 12px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ---------- Anlegen: Karte wächst aus dem Finger ---------- */

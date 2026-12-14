@@ -438,6 +438,8 @@ readInsets();
 const VIEW = 55 * Math.PI / 180;
 const D = 5.6;            // Abstand der Karten zur Kamera, wenn man an der Station steht (Maßstab 1)
 const GAP = 12, STAG = 26, MORE_H = 40;
+// Abstand zwischen frei liegenden Karten; ein Bereich kann ihn enger setzen (SECT[si].gap), z. B. der volle Einkauf.
+let G = GAP;
 const ITEMS = SECT.map(() => new Map());
 const ORDER = SECT.map(() => ({ '-1': [], 0: [], 1: [] }));
 const EMPTY = SECT.map(() => ({}));
@@ -582,14 +584,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const span = (reg, w, h) => ({ x0: reg.left + w / 2, x1: reg.right - w / 2, y0: reg.top + h / 2, y1: reg.bottom - h / 2 });
 function centerOf(it, reg) { const b = span(reg, it.w, it.h); return { x: b.x0 + it.pos.x * Math.max(0, b.x1 - b.x0), y: b.y0 + it.pos.y * Math.max(0, b.y1 - b.y0) }; }
 function normOf(x, y, it, reg) { const b = span(reg, it.w, it.h); return { x: +clamp((x - b.x0) / Math.max(1, b.x1 - b.x0), 0, 1).toFixed(4), y: +clamp((y - b.y0) / Math.max(1, b.y1 - b.y0), 0, 1).toFixed(4) }; }
-const hit2 = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + GAP;
+const hit2 = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + G && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + G;
 function solve(nodes, reg, iters = 60) {
   const inb = (n, ax, v) => (ax === 'x' ? v >= reg.left + n.w / 2 - 0.5 && v <= reg.right - n.w / 2 + 0.5 : v >= reg.top + n.h / 2 - 0.5 && v <= reg.bottom - n.h / 2 + 0.5);
   for (let k = 0; k < iters; k++) {
     let any = false;
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i], b = nodes[j]; if (a.fixed && b.fixed) continue;
-      const ox = (a.w + b.w) / 2 + GAP - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + GAP - Math.abs(a.y - b.y);
+      const ox = (a.w + b.w) / 2 + G - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + G - Math.abs(a.y - b.y);
       if (ox <= 0 || oy <= 0) continue;
       any = true;
       const sx = Math.sign(a.x - b.x) || (i % 2 ? 1 : -1), sy = Math.sign(a.y - b.y) || 1;
@@ -622,27 +624,31 @@ function findSpot(it, nodes, reg) {
   return null;
 }
 // Karten in Reihen legen, die Reihen gleichmäßig über die Fläche verteilt, jede Reihe leicht versetzt.
+// Wird es eng, rücken die Reihen zusammen, bevor eine Karte auf die nächste Seite muss.
 function flowFill(list, reg) {
   const AW = reg.right - reg.left, rows = []; let row = [], w = 0;
   for (const it of list) {
-    if (row.length && w + GAP + it.w > AW) { rows.push(row); row = []; w = 0; }
-    w = row.length ? w + GAP + it.w : it.w; row.push(it);
+    if (row.length && w + G + it.w > AW) { rows.push(row); row = []; w = 0; }
+    w = row.length ? w + G + it.w : it.w; row.push(it);
   }
   if (row.length) rows.push(row);
-  const fit = []; let total = 0; const maxH = reg.bottom - reg.top - MORE_H;
-  for (const r of rows) { const h = Math.max(...r.map((it) => it.h)); if (total + h > maxH) break; fit.push({ r, h }); total += h + GAP; }
-  const step = Math.min(Math.max(0, maxH - total) / (fit.length + 1), 34);
-  const out = []; let y = reg.top + step;
-  fit.forEach(({ r, h }, i) => {
-    const R = rnd(Math.abs(hash(r[0].key)) + 5);
-    const rw = r.reduce((s2, it) => s2 + it.w, 0) + GAP * (r.length - 1), slack = AW - rw;
+  const maxH = reg.bottom - reg.top, hs = rows.map((r) => Math.max(...r.map((it) => it.h)));
+  let n = rows.length, sum = hs.reduce((a, b) => a + b, 0);
+  while (n > 1 && sum + (n - 1) * 2 > maxH) { n--; sum -= hs[n]; }
+  const vg = n > 1 ? Math.min(G + 34, (maxH - sum) / (n + 1)) : 0;
+  const jit = Math.min(6, Math.max(0, vg - G));
+  const out = []; let y = reg.top + Math.max(0, vg);
+  for (let i = 0; i < n; i++) {
+    const r = rows[i], h = hs[i], R = rnd(Math.abs(hash(r[0].key)) + 5);
+    const rw = r.reduce((s2, it) => s2 + it.w, 0) + G * (r.length - 1), slack = AW - rw;
     let x = reg.left + (r.length === 1 ? slack * (i % 2 ? 0.6 + R() * 0.4 : R() * 0.4) : slack / 2 + (R() - 0.5) * Math.min(slack, 36));
-    for (const it of r) { out.push({ it, x: x + it.w / 2, y: y + h / 2 + (R() - 0.5) * 6 }); x += it.w + GAP; }
-    y += h + GAP + step;
-  });
+    for (const it of r) { out.push({ it, x: x + it.w / 2, y: y + h / 2 + (R() - 0.5) * jit }); x += it.w + G; }
+    y += h + Math.max(2, vg);
+  }
   return out;
 }
-function placeFree(si, reg) {
+function placeFree(si, reg, again) {
+  G = SECT[si].gap ?? GAP;
   const cap = SECT[si].cap || 6, free = FREE[si];
   const by = { '-1': [], 0: [], 1: [] }, fresh = [], wait = [];
   for (const it of ITEMS[si].values()) {
@@ -675,12 +681,19 @@ function placeFree(si, reg) {
     it.v = sv; it.pos = { v: sv, ...normOf(spot.x, spot.y, it, reg) }; it.placed = true; it.hidden = false; it.overflow = null;
     by[sv].push(it); fresh.push({ key: it.key, pos: it.pos });
   }
+  // Bereiche mit onePage (Einkauf): passt eine neue Karte nicht mehr auf die erste Seite, werden alle Karten neu
+  // in Reihen gelegt, statt dass einzelne nach rechts rutschen.
+  if (SECT[si].onePage && !again && !drag && wait.some((it) => it.hidden || it.v !== (it.allowed || [0])[0])) {
+    for (const it of ITEMS[si].values()) if (it.free && !it.gone) { it.pos = null; it.placed = false; }
+    return placeFree(si, reg, true);
+  }
   FREEBY[si] = by;
   const over = wait.filter((it) => it.hidden);
   MOREAT[si] = over.length ? { v: over[0].overflow, n: over.length } : null;
   if (fresh.length && opt.onPlace) setTimeout(() => opt.onPlace(si, fresh), 0);
 }
 function freeView(si, v, reg) {
+  G = SECT[si].gap ?? GAP;
   const list = FREEBY[si][v];
   const nodes = list.map((it) => ({ it, ...centerOf(it, reg), w: it.w, h: it.h }));
   const m = MOREAT[si] && MOREAT[si].v === v ? MOREAT[si] : null;
