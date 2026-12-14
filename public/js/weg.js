@@ -438,6 +438,8 @@ readInsets();
 const VIEW = 55 * Math.PI / 180;
 const D = 5.6;            // Abstand der Karten zur Kamera, wenn man an der Station steht (Maßstab 1)
 const GAP = 12, STAG = 26, MORE_H = 40;
+// Abstand zwischen frei liegenden Karten; ein Bereich kann ihn enger setzen (SECT[si].gap), z. B. der volle Einkauf.
+let G = GAP;
 const ITEMS = SECT.map(() => new Map());
 const ORDER = SECT.map(() => ({ '-1': [], 0: [], 1: [] }));
 const EMPTY = SECT.map(() => ({}));
@@ -507,7 +509,7 @@ function setItems(si, list, o = {}) {
       it.v = it.free && it.pos ? it.v : x.v; it.fadeTo = 1;
     }
     it.free = !!x.free; it.allowed = x.views || null;
-    if (x.free) { if (x.pos && (!it.pos || it.pos.v !== x.pos.v || it.pos.x !== x.pos.x || it.pos.y !== x.pos.y) && !(drag && drag.it === it)) it.pos = { ...x.pos }; else if (!x.pos && !it.placed) it.pos = null; }
+    if (x.free) { if (x.pos && (!it.pos || it.pos.v !== x.pos.v || it.pos.x !== x.pos.x || it.pos.y !== x.pos.y) && !(drag && drag.it === it)) it.pos = { ...x.pos }; else if (!x.pos && (!it.placed || o.reset)) { it.pos = null; it.placed = false; } }
     if (!x.free) (ord[x.v] || ord[0]).push(x.key);
   }
   for (const [k, it] of ITEMS[si]) if (!seen.has(k) && !k.startsWith('__')) { if (drag && drag.it === it) endDrag(true); dropItem(it); }
@@ -582,14 +584,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const span = (reg, w, h) => ({ x0: reg.left + w / 2, x1: reg.right - w / 2, y0: reg.top + h / 2, y1: reg.bottom - h / 2 });
 function centerOf(it, reg) { const b = span(reg, it.w, it.h); return { x: b.x0 + it.pos.x * Math.max(0, b.x1 - b.x0), y: b.y0 + it.pos.y * Math.max(0, b.y1 - b.y0) }; }
 function normOf(x, y, it, reg) { const b = span(reg, it.w, it.h); return { x: +clamp((x - b.x0) / Math.max(1, b.x1 - b.x0), 0, 1).toFixed(4), y: +clamp((y - b.y0) / Math.max(1, b.y1 - b.y0), 0, 1).toFixed(4) }; }
-const hit2 = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + GAP;
+const hit2 = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + G && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + G;
 function solve(nodes, reg, iters = 60) {
   const inb = (n, ax, v) => (ax === 'x' ? v >= reg.left + n.w / 2 - 0.5 && v <= reg.right - n.w / 2 + 0.5 : v >= reg.top + n.h / 2 - 0.5 && v <= reg.bottom - n.h / 2 + 0.5);
   for (let k = 0; k < iters; k++) {
     let any = false;
     for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i], b = nodes[j]; if (a.fixed && b.fixed) continue;
-      const ox = (a.w + b.w) / 2 + GAP - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + GAP - Math.abs(a.y - b.y);
+      const ox = (a.w + b.w) / 2 + G - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + G - Math.abs(a.y - b.y);
       if (ox <= 0 || oy <= 0) continue;
       any = true;
       const sx = Math.sign(a.x - b.x) || (i % 2 ? 1 : -1), sy = Math.sign(a.y - b.y) || 1;
@@ -610,20 +612,62 @@ function solve(nodes, reg, iters = 60) {
 function findSpot(it, nodes, reg) {
   const R = rnd(Math.abs(hash(it.key)) + 11);
   const b = span(reg, it.w, it.h);
-  let best = null;
   for (let t = 0; t < 80; t++) {
     const c = { x: b.x0 + R() * Math.max(0, b.x1 - b.x0), y: b.y0 + R() * Math.max(0, b.y1 - b.y0), w: it.w, h: it.h };
     if (!nodes.some((n) => hit2(n, c))) return c;
   }
-  return best;
+  // Zufall findet nichts mehr: Fläche von oben nach unten absuchen (kleine Karten passen oft noch in Lücken).
+  for (let y = b.y0; y <= b.y1; y += 6) for (let x = b.x0; x <= b.x1; x += 8) {
+    const c = { x, y, w: it.w, h: it.h };
+    if (!nodes.some((n) => hit2(n, c))) return c;
+  }
+  return null;
 }
-function placeFree(si, reg) {
+// Karten in Reihen legen, die Reihen gleichmäßig über die Fläche verteilt, jede Reihe leicht versetzt.
+// Wird es eng, rücken die Reihen zusammen, bevor eine Karte auf die nächste Seite muss.
+function flowFill(list, reg) {
+  const AW = reg.right - reg.left, rows = []; let row = [], w = 0;
+  for (const it of list) {
+    if (row.length && w + G + it.w > AW) { rows.push(row); row = []; w = 0; }
+    w = row.length ? w + G + it.w : it.w; row.push(it);
+  }
+  if (row.length) rows.push(row);
+  const maxH = reg.bottom - reg.top, hs = rows.map((r) => Math.max(...r.map((it) => it.h)));
+  let n = rows.length, sum = hs.reduce((a, b) => a + b, 0);
+  while (n > 1 && sum + (n - 1) * 2 > maxH) { n--; sum -= hs[n]; }
+  const vg = n > 1 ? Math.min(G + 34, (maxH - sum) / (n + 1)) : 0;
+  const jit = Math.min(6, Math.max(0, vg - G));
+  const out = []; let y = reg.top + Math.max(0, vg);
+  for (let i = 0; i < n; i++) {
+    const r = rows[i], h = hs[i], R = rnd(Math.abs(hash(r[0].key)) + 5);
+    const rw = r.reduce((s2, it) => s2 + it.w, 0) + G * (r.length - 1), slack = AW - rw;
+    let x = reg.left + (r.length === 1 ? slack * (i % 2 ? 0.6 + R() * 0.4 : R() * 0.4) : slack / 2 + (R() - 0.5) * Math.min(slack, 36));
+    for (const it of r) { out.push({ it, x: x + it.w / 2, y: y + h / 2 + (R() - 0.5) * jit }); x += it.w + G; }
+    y += h + Math.max(2, vg);
+  }
+  return out;
+}
+function placeFree(si, reg, again) {
+  G = SECT[si].gap ?? GAP;
   const cap = SECT[si].cap || 6, free = FREE[si];
   const by = { '-1': [], 0: [], 1: [] }, fresh = [], wait = [];
   for (const it of ITEMS[si].values()) {
     if (!it.free || it.gone) continue;
     if (it.pos && free.includes(it.pos.v) && (!it.allowed || it.allowed.includes(it.pos.v))) { it.v = it.pos.v; by[it.v].push(it); it.hidden = false; }
     else wait.push(it);
+  }
+  // Viele Karten ohne Platz (z. B. wenn der Einkauf seine Kartengröße wechselt): eine leere Seite in lockeren Reihen
+  // füllen statt jede Karte einzeln zufällig zu setzen, sonst bleiben große Lücken und es passt nur die Hälfte drauf.
+  if (wait.length >= 3) {
+    for (const v of [0, 1, -1]) {
+      if (!free.includes(v) || by[v].length) continue;
+      const fit = wait.filter((it) => !it.allowed || it.allowed.includes(v));
+      for (const { it, x, y } of flowFill(fit.slice(0, cap), reg)) {
+        it.v = v; it.pos = { v, ...normOf(x, y, it, reg) }; it.placed = true; it.hidden = false; it.overflow = null;
+        by[v].push(it); fresh.push({ key: it.key, pos: it.pos }); wait.splice(wait.indexOf(it), 1);
+      }
+      if (wait.length < 3) break;
+    }
   }
   for (const it of wait) {
     const prefs = (it.allowed || [0, 1, -1]).filter((v) => free.includes(v));
@@ -637,12 +681,19 @@ function placeFree(si, reg) {
     it.v = sv; it.pos = { v: sv, ...normOf(spot.x, spot.y, it, reg) }; it.placed = true; it.hidden = false; it.overflow = null;
     by[sv].push(it); fresh.push({ key: it.key, pos: it.pos });
   }
+  // Bereiche mit onePage (Einkauf): passt eine neue Karte nicht mehr auf die erste Seite, werden alle Karten neu
+  // in Reihen gelegt, statt dass einzelne nach rechts rutschen.
+  if (SECT[si].onePage && !again && !drag && wait.some((it) => it.hidden || it.v !== (it.allowed || [0])[0])) {
+    for (const it of ITEMS[si].values()) if (it.free && !it.gone) { it.pos = null; it.placed = false; }
+    return placeFree(si, reg, true);
+  }
   FREEBY[si] = by;
   const over = wait.filter((it) => it.hidden);
   MOREAT[si] = over.length ? { v: over[0].overflow, n: over.length } : null;
   if (fresh.length && opt.onPlace) setTimeout(() => opt.onPlace(si, fresh), 0);
 }
 function freeView(si, v, reg) {
+  G = SECT[si].gap ?? GAP;
   const list = FREEBY[si][v];
   const nodes = list.map((it) => ({ it, ...centerOf(it, reg), w: it.w, h: it.h }));
   const m = MOREAT[si] && MOREAT[si].v === v ? MOREAT[si] : null;
@@ -835,6 +886,7 @@ function reorder() {
 function endDrag(silent) {
   const d = drag; if (!d) return; drag = null; lock = null;
   const it = d.it;
+  if (!silent && !d.moved && opt.onHold) setTimeout(() => opt.onHold({ si: d.si, v: d.v, key: it.key, el: it.el }), 0);
   const an = anchorOf(d.px, d.py, d.v);
   it.a = an.a; it.y = an.y; it.r = an.r; it.va = it.vy = it.vr = 0;
   it.dropSc = d.sc; it.dropT = d.tilt;
