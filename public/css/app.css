@@ -214,9 +214,12 @@ details.raw pre { white-space: pre-wrap; font-size: 12px; background: rgba(29,35
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 body:has(.toast.show) .w-tip { opacity: 0 !important; transition: opacity .2s; }
 
-/* Beim ersten Start, bevor die Szene steht */
-.boot { position: fixed; inset: 0; display: grid; place-items: center; font: 500 30px/1 var(--serif); color: var(--ink2); transition: opacity .6s; pointer-events: none; z-index: 1; }
+/* Startbild: deckt die 3D-Fläche ab, bis das erste Bild der Stadt wirklich gezeichnet ist (sonst sieht man eine schwarze Fläche). */
+.boot { position: fixed; inset: 0; display: grid; place-items: center; font: 500 30px/1 var(--serif); color: var(--ink2); background: #e4eedf; transition: opacity .5s; pointer-events: none; z-index: 30; }
+.boot span { animation: boot-breathe 1.6s ease-in-out infinite alternate; }
 .boot.off { opacity: 0; }
+.boot.off span { animation: none; }
+@keyframes boot-breathe { from { opacity: .45; } to { opacity: 1; } }
 .nogl { position: fixed; inset: 0; display: grid; place-items: center; padding: 40px; text-align: center; color: var(--ink2); }
 
 @media (prefers-reduced-motion: reduce) {

@@ -949,7 +949,7 @@ function updHead(force) {
 const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
 const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const _v = new THREE.Vector3();
-let tm0 = performance.now(), frameN = 0, lastSt = -1, probeT = 0, blk = 0;
+let tm0 = performance.now(), frameN = 0, lastSt = -1, probeT = 0, blk = 0, shown = false;
 const KS = 150, CS = 2 * Math.sqrt(KS) * 0.74; // Feder: weich mit einem Hauch Nachschwingen
 function spring(it, dt) {
   const n = 3, h = dt / n;
@@ -1054,7 +1054,11 @@ function frame(now) {
   vbox.style.opacity = VIEWS[curSt].length > 1 && atStation() ? 1 : 0;
 
   // Rendern: bei offenem Blatt nur selten (spart Akku)
-  if (!ctxLost && (!paused || frameN % 8 === 0)) renderer.render(scene, camera);
+  if (!ctxLost && (!paused || frameN % 8 === 0)) {
+    renderer.render(scene, camera);
+    // Erstes Bild gezeichnet: einen Takt später ist es auf dem Schirm, dann darf das Startbild weg
+    if (!shown) { shown = true; requestAnimationFrame(() => opt.onReady && opt.onReady()); }
+  }
   // Bild schwarz geworden? (alte iPhones) Schrittweise reparieren.
   if (!ctxLost && now - probeT > 2000) {
     probeT = now; const gl = renderer.getContext(); const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;

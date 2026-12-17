@@ -1008,6 +1008,7 @@ async function runSync() {
 const offline = { shell: false, ocr: false, version: null };
 function askOfflineStatus() { offline.askedAt = Date.now(); if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'offline-status' }); }
 const hadController = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+let updateReady = false;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (!e.data || e.data.type !== 'offline-status') return;
@@ -1022,11 +1023,13 @@ if ('serviceWorker' in navigator) {
     if (navigator.serviceWorker.controller) askOfflineStatus();
     else navigator.serviceWorker.addEventListener('controllerchange', askOfflineStatus, { once: true });
   });
-  let reloading = false;
+  // Neue Version aktiv: nicht mitten in der Benutzung neu laden (das sah aus wie ein zweiter, langer Start).
+  // Noch beim Starten: gleich hinter dem Startbild neu laden. Sonst beim nächsten Zurückkommen in die App.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading || !hadController) return; reloading = true;
-    toast('App wurde aktualisiert'); setTimeout(() => location.reload(), 600);
+    if (updateReady || !hadController) return; updateReady = true;
+    if (booting) location.reload();
   });
+  document.addEventListener('visibilitychange', () => { if (updateReady && !booting && document.visibilityState === 'visible') location.reload(); });
 }
 window.addEventListener('online', () => { autoBackup(); scheduleSync(200); });
 document.addEventListener('visibilitychange', () => {
@@ -1035,6 +1038,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Start ----------
+let booting = true;
+function hideBoot() {
+  if (!booting) return; booting = false;
+  const b = $('#boot'); b.classList.add('off'); setTimeout(() => b.remove(), 600);
+}
 async function start() {
   requestPersistence();
   initRewardAudio();
@@ -1046,14 +1054,17 @@ async function start() {
       sections: SECT, host: document.body, hud: $('#hud'), start: startSt,
       head, tip, onCardTap, onEmptyTap, onMore, onReorder, onPlace, onHold,
       onStation: (i) => ls.set('lifestyle.station', String(i)),
+      onReady: hideBoot,
     });
   } catch (e) {
     console.error(e);
+    hideBoot();
     document.body.insertAdjacentHTML('beforeend', `<div class="nogl"><div><h2 style="font-family:var(--serif);font-weight:500">Der Weg kann nicht angezeigt werden</h2><p>${esc(e.message)}. Bitte Safari aktualisieren oder die App neu öffnen.</p></div></div>`);
     return;
   }
   refresh(undefined, null, true);
-  setTimeout(() => $('#boot').classList.add('off'), 300);
+  // Falls das erste Bild nie gemeldet wird (Grafikproblem): Startbild trotzdem wegnehmen
+  setTimeout(hideBoot, 8000);
   if (!ls.get('lifestyle.weg.hint')) { setTimeout(() => toast('Wisch hoch zum Gehen, seitlich zum Umschauen', { ms: 4200 }), 1200); ls.set('lifestyle.weg.hint', '1'); }
   setTimeout(() => autoBackup(), 3000);
   scheduleSync(500);
