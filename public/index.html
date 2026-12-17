@@ -29,7 +29,7 @@
   </script>
 </head>
 <body>
-  <div class="boot" id="boot">Bummel</div>
+  <div class="boot" id="boot"><span>Bummel</span></div>
   <div class="hud" id="hud"></div>
 
   <div class="scrim" id="scrim" data-ui></div>
@@ -43,7 +43,7 @@
   <input type="file" id="gallery" accept="image/*" multiple hidden>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
 
-  <script src="vendor/three/three.min.js"></script>
+  <script src="vendor/three/three.min.js" defer></script>
   <script type="module">import(window.BUMMEL_DESK ? './landing/landing.js' : './js/app.js');</script>
 </body>
 </html>
